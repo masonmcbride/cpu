@@ -72,28 +72,28 @@ static __attribute__((noinline,aligned(256),target("arch=armv8.6-a+sme2+sme-i16i
 static int setting(const char *key) { int v; size_t n=sizeof v; CHECK(!sysctlbyname(key,&v,&n,NULL,0)); return v; }
 static Sum now(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW); }
 static Sum expected(Sum first,Sum n) { return (n/2)*(2*first+n-1); }
-static _Alignas(128) atomic_uint next; static _Alignas(128) Sum part[Jobs],small;
+static _Alignas(128) atomic_uint next; static _Alignas(128) Sum part[Jobs],small; static atomic_int warned;
+static void check_pressure(void) { int level=setting("kern.memorystatus_vm_pressure_level");
+    if(level==DISPATCH_MEMORYPRESSURE_WARN) atomic_store_explicit(&warned,1,memory_order_relaxed);
+    else if(level!=DISPATCH_MEMORYPRESSURE_NORMAL) { fprintf(stderr,"Aborting under memory pressure level %d\n",level); exit(1); } }
 static void work(void *buf,size_t w) { Word *p=(Word*)buf+w*Window; unsigned id; enum { Step=32, Tail=512, Cut=(Jobs-Tail)/Step }; unsigned t,stop;
     while ((t=atomic_fetch_add_explicit(&next,1,memory_order_relaxed))<Cut+Tail)
         for(id=t<Cut?t*Step:Jobs-Tail+t-Cut,stop=id+(t<Cut?Step:1);id<stop;id++) {
-        if(id%256==0) CHECK(setting("kern.memorystatus_vm_pressure_level")==1);
+        if(id%256==0) check_pressure();
         Sum sum=0; size_t cpu; CHECK(!pthread_cpu_number_np(&cpu) && cpu<32); unsigned tile=(Wide>>cpu)&1 ? 32*K : cpu<4?16*K:32*K;
         for(unsigned off=0;off<Job;off+=tile) {
             Word first=id*Job+off; Sum s=kernel(p,first,tile,(unsigned)cpu); CHECK(s==expected(first,tile)); sum+=s; if(!id && off+tile==320*K) small=sum; }
         part[id]=sum; } }
 __attribute__((target("arch=armv8.6-a+sme2+sme-i16i64"))) int main(int argc,char **argv) { CHECK(argc==1 || (argc==2 && !strcmp(argv[1],"--jobs")));
     CHECK(setting("hw.optional.arm.FEAT_SME2") && setting("hw.optional.arm.FEAT_SME_I16I64"));
-    unsigned long vl; __asm__ volatile("rdsvl %0,#1":"=r"(vl)); CHECK(vl==64);
-    CHECK(setting("kern.memorystatus_vm_pressure_level")==1 && vm_page_size==16*K);
+    unsigned long vl; __asm__ volatile("rdsvl %0,#1":"=r"(vl)); CHECK(vl==64); CHECK(vm_page_size==16*K); check_pressure();
     vm_statistics64_data_t vm; mach_port_t host=mach_host_self(); mach_msg_type_number_t len=HOST_VM_INFO64_COUNT;
-    CHECK(host_statistics64(host,HOST_VM_INFO64,(host_info64_t)&vm,&len)==KERN_SUCCESS);
-    CHECK(mach_port_deallocate(mach_task_self(),host)==KERN_SUCCESS);
-    Sum reclaim=vm.inactive_count<vm.external_page_count?vm.inactive_count:vm.external_page_count;
-    CHECK((vm.free_count+reclaim)*vm_page_size/4>=64*Job);
+    CHECK(host_statistics64(host,HOST_VM_INFO64,(host_info64_t)&vm,&len)==KERN_SUCCESS); CHECK(mach_port_deallocate(mach_task_self(),host)==KERN_SUCCESS);
+    Sum reclaim=vm.inactive_count<vm.external_page_count?vm.inactive_count:vm.external_page_count; CHECK((vm.free_count+reclaim)*vm_page_size/4>=64*Job);
     void *buf; Sum start=now(),total=0,middle=0; CHECK(!posix_memalign(&buf,16*K,Workers*Window*sizeof(Word)));
     dispatch_apply_f(Workers,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),buf,work);
     for(unsigned j=0;j<Jobs;j++) { CHECK(part[j]==expected((Sum)j*Job,Job)); total+=part[j]; if(j==8) middle=total; }
     CHECK(small==53686927360ULL && middle==44530216206336ULL && total==9223372034707292160ULL); Sum ns=now()-start;
+    if(warned) fprintf(stderr,"Warning: elevated macOS memory pressure (level 2) may affect timing.\n");
     printf("prefixes %llu %llu  sum %llu  ns %llu  words/s %.0f  B/s %.0f  |  %.3f ms  %.2f GB/s\n",small,middle,total,ns,0x1p32*1e9/ns,0x1p34*1e9/ns,ns/1e6,0x1p34/ns);
-    if(argc==2) for(int j=0;j<Jobs;j++) printf("%d,%llu\n",j,part[j]);
-    free(buf); }
+    free(buf); if(argc==2) for(int j=0;j<Jobs;j++) printf("%d,%llu\n",j,part[j]); }

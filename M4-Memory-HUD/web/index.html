@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Memory Atlas · M4 Pro</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+<header>
+  <svg id="mark" width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+    <path d="M2 21 15 28 28 21" stroke="#ffbd65" stroke-width="2.3"/>
+    <path d="M2 15 15 22 28 15" stroke="#8ee5af" stroke-width="2.3"/>
+    <path d="M2 9 15 2 28 9 15 16Z" stroke="#51dfdf" stroke-width="2.3"/>
+  </svg>
+  <h1>Memory Atlas</h1><span class="sep"></span><span class="platform">M4 Pro</span>
+  <span class="grow"></span><span id="link">Connecting</span>
+  <button id="help" title="How to read this diagram" aria-label="How to read this diagram">Guide</button>
+  <button id="full" aria-label="Expand diagram" title="Expand diagram (F)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 6V1H6M10 1H15V6M15 10V15H10M6 15H1V10"/></svg></button>
+</header>
+<main>
+<section id="board">
+ <div class="bar">
+  <span class="tag" id="state">Idle</span><strong id="now">Awaiting a kernel</strong>
+  <div class="grow"></div>
+  <div class="switch" id="sumViews" hidden><button id="lineView" aria-pressed="true">Cache lines</button><button id="chipView" aria-pressed="false">Chip model</button></div>
+  <div class="switch" id="views" hidden><button id="trafficView" aria-pressed="false">Hardware</button><button id="residentView" aria-pressed="true">Pages</button><button id="diagramView" aria-pressed="false">Model</button></div>
+  <div class="switch" id="scales"><button id="fit" aria-pressed="true">Fit buffers</button><button id="capacity" aria-pressed="false">24 GiB</button></div>
+  <button id="routes" aria-pressed="true" title="Toggle illustrative data paths">Paths</button>
+ </div>
+ <section id="sumLines" hidden aria-label="UInt32 cache line inspector">
+   <section class="lineBlock workerMap">
+     <div class="sumTitle"><strong>Worker buffers</strong><span>96 KiB · 12 × 8 KiB</span><span class="grow"></span><span id="mapTime"></span></div>
+     <div id="lineMap" aria-label="Last completed job per worker, 64 lines per row"></div>
+     <div class="lineLegend"><span><i></i>Used by last job</span><span><i></i>Sampled line</span><span><i></i>Unused or unknown</span><span class="grow"></span><span>1 cell = 128 B</span></div>
+   </section>
+   <section class="lineBlock" id="wordFlow">
+     <div class="sumTitle"><strong id="flowTitle"></strong><span id="flowSize"></span><span class="grow"></span><span id="flowOffset"></span><button id="showBatches">Replay batches</button></div>
+     <div id="registers">
+       <button><span>1 · Store</span><b></b><code></code></button>
+       <button><span>2 · Check</span><b></b><code></code></button>
+       <button><span>3 · Sum</span><b></b><code></code></button>
+     </div>
+     <svg id="wordBus" height="32" aria-hidden="true">
+       <path/><path/><path/><path id="transfer"/><path id="direction"/>
+     </svg>
+     <div id="wordLine" aria-label="32 words in one aligned 128-byte region"></div>
+     <div class="lineLegend"><span id="wordLabel"></span><span id="readback"></span></div>
+     <div id="binaryWord" aria-label="Selected word, high bit first"></div>
+     <div id="wordMath"></div>
+     <div id="partial">
+       <button><span>4 · Publish</span><b></b></button>
+       <span aria-hidden="true">→</span>
+       <button><span>5 · Merge</span><b></b></button>
+     </div>
+   </section>
+   <div id="boundary" class="lineBlock" hidden></div>
+   <section class="lineBlock" id="sumHardware">
+     <div class="sumTitle"><strong>L1 data events</strong><span id="counterScope"></span><span class="grow"></span>
+       <div class="switch"><button id="allCPUs" aria-pressed="true">All CPUs</button><button id="entryCPU" aria-pressed="false">Entry CPU</button></div>
+     </div>
+     <div id="lineCounts">
+       <span>Load misses<b id="sumLoad"></b></span><span>Store misses<b id="sumStore"></b></span><span>Writebacks<b id="sumWrite"></b></span>
+       <span>L1D / core<b id="sumL1"></b></span><span>L2 / cluster<b id="sumL2"></b></span><span>SLC / DRAM<b>Unobserved</b></span>
+     </div>
+     <div id="lineScope"></div>
+   </section>
+ </section>
+ <section id="hardware" hidden>
+   <div id="physical">
+    <div class="hwLine"><strong id="ramTitle">Unified memory</strong><span id="ramTotal"></span></div>
+    <div class="ramGrid"><canvas id="trueSize" width="2400" height="120" aria-label="Proportional area of matrices within installed memory"></canvas></div>
+    <div class="hwLine micro"><span id="ramRatio"></span><span>Capacity scale · package placement unknown</span></div>
+    <div id="expandBar"></div>
+    <div class="hwLine micro"><span id="addressLine"></span><span id="enlargement"></span></div>
+   </div>
+   <div class="hwLine" id="bandsHeader"><strong>System traffic</strong><span id="hwPeriod"></span></div>
+   <div class="hwLine micro" id="histGuide"><span><b class="read">↓</b> Read &nbsp; <b class="write">↑</b> Write &nbsp; · &nbsp; All processes</span><span>Bandwidth bands 1–32 GB/s &nbsp; · &nbsp; P90</span></div>
+   <div id="fabric"></div>
+   <div class="hwLine micro" id="l1Caption"><span id="sampleScope"></span><span>CPU % = system busy time &nbsp; · &nbsp; Hover for per-core events</span></div>
+   <div id="tileCompare">
+    <div class="hwLine"><strong id="tileTitle"></strong><span id="tileBytes"></span></div>
+    <div class="hwLine micro"><span id="tileScope"></span><span id="caller"></span></div>
+   </div>
+   <div class="vmNote">Arrows show direction only. Individual transfers, cache contents and DRAM chip selection are hidden.</div>
+ </section>
+ <section id="memory" hidden>
+   <div id="memorySummary">
+    <div class="summaryLine"><div class="eyebrow">Matrix pages in RAM</div><span id="captureState"></span></div>
+    <div class="summaryLine"><div><strong id="residentSize">—</strong><span id="ramShare"></span></div><div id="physicalCapacity"></div></div>
+    <div id="ramBar"><div id="usedRam"></div></div>
+    <div class="summaryLine"><span id="mappedSize"></span><span id="residentCount"></span></div>
+   </div>
+   <div class="summaryLine mapTitle"><div class="eyebrow" id="pageTitle">Virtual pages</div><span id="sampleClock"></span></div>
+   <div id="pageRows"></div>
+   <div class="pageLegend"><span>Resident</span><span>Nonresident</span><span>Unsampled</span><span>Tile overlap</span></div>
+   <div id="pageDetail">
+     <div class="pagePicker">
+       <select id="matrixPick" aria-label="Select matrix"></select>
+       <button id="pageBack" aria-label="Previous page">−</button>
+       <label>Page <input type="number" value="0" min="0" id="pageIndex"></label>
+       <button id="pageForward" aria-label="Next page">+</button>
+       <span id="pageStatus"></span>
+     </div>
+     <div id="pageRange"></div>
+     <div id="coordinates"></div>
+   </div>
+   <div class="vmNote">Each grid enlarges one mapping. macOS reports residency. Physical addresses and DRAM packages are unknown.</div>
+ </section>
+ <div id="art">
+  <div id="plate">
+   <img id="die" src="M4-Pro-DRAM.png" alt="M4 Pro die model and four memory packages">
+   <canvas id="base" width="2700" height="1950"></canvas>
+   <canvas id="glow" width="2700" height="1950"></canvas>
+  </div>
+ </div>
+ <div class="key"><span><i></i>Traced region</span><span><i></i>Allocated</span><span><i></i>Modeled placement &amp; paths</span></div>
+</section>
+<aside>
+ <div id="launcher">
+  <div class="eyebrow">Run a CPU kernel</div>
+  <div class="switch">
+   <button id="transformer" aria-pressed="true">QKV</button>
+   <button id="sum" aria-pressed="false">UInt32</button>
+   <button id="gemm" aria-pressed="false">GEMM</button>
+   <button id="attention" aria-pressed="false">Attention</button>
+  </div>
+  <div class="settings">
+   <label><span id="dim">Matrix size</span>
+    <select id="n"><option>512</option><option>1024</option><option>2048</option><option selected>4096</option></select>
+   </label>
+   <label id="widthLabel">Model width
+    <select id="width"><option>512</option><option>1024</option><option selected>2048</option><option>4096</option></select>
+   </label>
+   <label>Block size
+    <select id="b"><option>32</option><option>64</option><option selected>128</option></select>
+   </label>
+  </div>
+  <div class="row">
+    <button id="run"><svg width="12" height="14" viewBox="0 0 12 14"><path d="M1 1V13L11 7Z" fill="currentColor"/></svg><span>Run kernel</span></button>
+    <label id="keep" title="Sample these matrices after computation for up to five minutes"><input type="checkbox" id="hold" checked>Keep live</label>
+    <label id="slow" title="Insert pauses to make updates visible. Timings include the pauses."><input type="checkbox" id="pace">Paced</label>
+  </div>
+ </div>
+ <div id="offline" hidden>
+   <div class="eyebrow">Recorded CPU traces</div>
+   <div class="switch"><button id="rec0" aria-pressed="true">QKV transformer</button><button id="rec1" aria-pressed="false">UInt32 sum</button></div>
+   <div id="origin"></div>
+ </div>
+ <section id="qkvPanel" hidden>
+   <div id="model"></div>
+   <div class="switch" id="passes">
+    <button id="prefill" title="Replay the prompt">Prefill</button>
+    <button id="decode" title="Replay one new token">Decode</button>
+   </div>
+   <div id="stages">
+    <button data-step="Q" title="Query projection">Q</button>
+    <button data-step="K" title="Key projection">K</button>
+    <button data-step="V" title="Value projection">V</button>
+    <button data-step="score" title="Scaled attention scores">Scores</button>
+    <button data-step="softmax" title="Online softmax">Exp</button>
+    <button data-step="mix" title="Weighted values">Mix</button>
+    <button data-step="norm" title="Normalize">Norm</button>
+    <button data-step="out" title="Output projection">Out</button>
+    <button data-step="residual" title="Add the input">+X</button>
+   </div>
+   <div class="opRow"><div id="operation"></div><button id="inspect" disabled>Inspect score</button></div>
+   <div id="sample"></div>
+   <div id="tileOffset"></div>
+   <div id="io"></div>
+   <div id="rate"></div>
+ </section>
+ <section id="sumPanel" hidden>
+   <div class="eyebrow sourceName">bench / sum_u32_m4.c</div>
+   <div class="result"><div><b id="useful"></b> <span>GB/s</span></div><small id="benchTime"></small></div>
+   <div class="muted">Useful rate · median of 7 untraced runs</div>
+   <div id="pressure" class="muted" hidden>Elevated memory pressure during trace</div>
+   <div class="total"><span>✓</span> <span id="total"></span></div>
+   <div class="timelineTitle"><b>12 workers</b><span id="duration"></span></div>
+   <canvas id="workers" width="720" height="336" aria-label="Worker timeline. Select a bar to inspect its job."></canvas>
+   <div id="pathKeys"><button id="wide">SME2</button><button id="packed">Packed</button><button id="neon">NEON</button></div>
+   <div class="switch" id="scope"><button id="whole" aria-pressed="true">Whole run</button><button id="one" aria-pressed="false">Follow word</button></div>
+   <div class="jobControls"><label>Job <input id="job" type="number" min="0" max="4095" step="1" value="0"></label><span id="sampleCore"></span></div>
+   <div id="steps"><button>Store</button><button>Check</button><button>Sum</button><button>Publish</button><button>Merge</button></div>
+   <div id="lanePick"><span>Word</span><button>0</button><button>1</button><button>2</button><button>3</button><b id="hexWord"></b></div>
+   <div id="memoryAddress"></div>
+   <div id="instruction"></div>
+   <div class="muted" id="notes"></div>
+ </section>
+ <div class="rail"><div class="eyebrow">Buffers <span id="count"></span></div><strong id="bytes">0 B</strong></div>
+ <div id="matrices"></div>
+ <div id="empty">Run a kernel or connect an instrumented process. Its buffers will appear here as it registers them.</div>
+ <div id="detail"></div>
+ <div id="lensControls" hidden><button id="up">↑</button><button id="down">↓</button><span id="rowN"></span><span class="grow"></span><button id="left">←</button><button id="right">→</button></div><div id="message"></div>
+</aside>
+</main>
+<footer>
+ <div class="controls">
+  <button id="prev" title="Previous event (←)" aria-label="Previous event"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M1 1h2v12H1zM12 1 4 7 12 13Z"/></svg></button>
+  <button id="play" title="Pause or replay (Space)" aria-label="Pause or replay"></button>
+  <button id="next" title="Next event (→)" aria-label="Next event"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M11 1h2v12h-2zM2 1 10 7 2 13Z"/></svg></button>
+ </div>
+ <select id="speed" aria-label="Replay speed">
+  <option id="guided" value="guide" hidden>Guided</option><option value="0.001">0.001×</option><option value="0.01">0.01×</option><option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option><option value="1" selected>1×</option>
+ </select>
+ <div class="scrub">
+  <div><span id="clock">0.000 s</span><span id="event">No events</span></div>
+  <input type="range" id="seek" min="0" max="0" value="0" step="1" aria-label="Trace event">
+ </div>
+ <button id="follow" title="Follow the running kernel">Live</button><button id="clear" title="Discard this trace">Clear</button>
+</footer>
+<div id="hover" hidden></div>
+<dialog id="batchView" aria-labelledby="batchTitle">
+  <form method="dialog"><button>Close</button></form>
+  <div class="eyebrow">Final tile · instruction replay</div>
+  <h2 id="batchTitle"></h2>
+  <p id="batchDescription"></p>
+  <div id="batchGrid" aria-label="64 aligned lines in the selected worker’s buffer"></div>
+  <div class="lineLegend"><span><i></i>Written</span><span><i></i>Store + check</span><span><i></i>Sum load</span><span>128 B per cell</span></div>
+  <div id="batchReads">
+    <div><span>Store and verify</span><b id="writeBatch"></b></div>
+    <div><span>Load to sum</span><b id="readBatch"></b></div>
+  </div>
+  <div id="batchInfo"></div>
+  <div class="sumTitle"><b id="batchNum"></b><span class="grow"></span><span id="batchMode"></span></div>
+  <input type="range" id="batchSeek" aria-label="Batch iteration" min="0" step="1">
+  <div id="batchButtons">
+    <button id="batchPrev" aria-label="Previous iteration">←</button><button id="batchPlay">Play</button><button id="batchNext" aria-label="Next iteration">→</button>
+    <span class="grow"></span><button id="lastStore">Last store</button><button id="lastLoad">Last load</button>
+  </div>
+  <p>Positions follow the loop instructions. Each step groups a batch of operations. Timing, cache hits and physical locations are unobserved.</p>
+</dialog>
+<dialog id="scoreView" aria-labelledby="scoreTitle">
+ <form method="dialog"><button>Close</button></form>
+ <div class="eyebrow">Decode · CPU trace</div>
+ <h2 id="scoreTitle">Inside one attention score</h2>
+ <div class="settings">
+   <label>Attention head<select id="headPick"></select></label>
+   <label>First key in block<select id="keyPick"></select></label>
+ </div>
+ <div id="scoreRows"></div>
+ <div id="dotCells" aria-label="128 products in four rows, from left to right"></div>
+ <div class="dotKey"><span>128 products · choose one</span><span>− negative</span><span>+ positive</span></div>
+ <input type="range" id="channel" min="0" max="127" value="0" aria-label="Component in attention head">
+ <div class="operand"><div id="qText"></div><div id="qBits"></div></div>
+ <div class="operand"><div id="kText"></div><div id="kBits"></div></div>
+ <div class="dotKey bitsKey"><span>FP32</span><span>Sign</span><span>Exponent</span><span>Fraction</span></div>
+ <div id="product"></div>
+ <div id="equation"></div>
+ <div id="scoreResult"></div>
+ <p>Q and K were read back after decode. The kernel sampled S before softmax. The comparison sums all 128 products in double precision. The CPU library’s internal reduction order is unknown.</p>
+ <form method="dialog"><button id="showScore">Show this tile</button></form>
+</dialog>
+<dialog id="guide">
+ <button id="close">Close</button>
+ <h2>Reading the memory view</h2>
+ <div id="qkvHelp">
+ <p><b>Hardware</b> shows the size of each matrix relative to installed RAM. Each of 24 equal rectangles represents 1 GiB on this Mac. The layout compares capacities. The enlarged bar below shows the matrices in allocation order. Select a matrix to see its actual size and virtual base or saved offset.</p>
+ <p>Each cluster has two read/write pairs from IOReport. DCS is the memory-controller side and AF is the fabric side. Arrows indicate read or write direction only when the corresponding band histogram has observations. Animation speed is illustrative. Bar height gives the fraction of observations in each bandwidth band from 1 to 32 GB/s. P90 is the band containing the 90th percentile. Bands can saturate. A dash means no observation. These system-wide samples include unrelated work. Each point covers an interval and cannot be attributed to a particular matrix or cache fill.</p>
+ <p><b>Load miss, store miss, writeback</b> sum sampled retired L1 data load misses, retired store misses and dirty writebacks from this process’s Instruments recording. They include library and instrumentation work. Dashes indicate missing samples. Hover each core for its contribution. The hold view shows totals. Replay uses the last completed sampling interval. Instruments records these events during the run and exports them after computation, so they first appear during the hold or after release.</p>
+ <p>CPU percentages use system-wide scheduler ticks. The marked caller is the core sampled after the tile completed. A library may run additional threads. L1D and L2 sizes come from macOS. Each cache level uses its own scale. The bars compare capacities and do not indicate cache occupancy.</p>
+ <p><b>Pages</b> uses macOS mincore on the eight process mappings. Each cell represents a virtual page in increasing address order within a matrix. The grids enlarge the allocations and omit the gaps. The bar above them compares resident page bytes with all installed memory. Unfilled capacity can belong to other processes.</p>
+ <p><b>Keep live</b> leaves the matrices mapped after computation and samples them twice a second for up to five minutes. Use Release to unmap them. Pausing the viewer freezes the displayed sample. Replay and offline mode display historical data. Select a page to see its address or offset, matrix coordinates and sample time. White highlights mark pages overlapping the software tile. A resident page may have newer data in a processor cache.</p>
+ <p><b>QKV transformer</b> starts with seeded FP32 inputs X and four weight matrices stored together in W. Prefill projects the prompt into queries, keys and values. Each head compares a block of queries with earlier keys, masks future tokens, and accumulates a weighted sum of values. The layer projects the normalized result and adds X.</p>
+ <p><b>Decode</b> appends one new row to K and V. Each head reads the earlier rows again. This KV cache is an array in the program. Its name says nothing about residency in the processor caches.</p>
+ <p><b>Inspect score</b> pauses on the first score of a decode tile. Pick a head, a block and a component to inspect the two FP32 operands and compare the recorded score with a separate dot product. The bottom strips show how much of K and V has been written, then the current block in white.</p>
+ <p>Use <b>Prefill</b> or <b>Decode</b> to replay a pass. The smaller buttons pause at the first tile of a stage. <b>Guided</b> stretches each stage to make short operations visible. Numeric speeds use recorded time. The first output float is sampled after the operation. Tile times include tracing. R and W counts sum declared regions, counting RW both ways. They measure logical work only.</p>
+ </div>
+ <div id="sumHelp">
+ <p><b>UInt32 sum</b> runs the original benchmark separately from a slower diagnostic build. Each of 4,096 jobs generates 1,048,576 integers using an 8 KiB slice, then publishes an eight-byte sum. Timing discards a warm-up and reports the median of seven fresh uninstrumented processes. The 12 slices share a 96 KiB allocation. The job totals use a separate 32 KiB array.</p>
+ <p><b>Whole run</b> follows measured job completion times. Select a worker bar or instruction path, or enter a job number. Each bar records the CPU sampled at entry. The thread can migrate after that sample.</p>
+ <p><b>Cache lines</b> groups the buffer by aligned 128-byte addresses. Each worker row shows the footprint of its last completed job at the cursor. Select a row for its sampled line. Hover over a cell to see the offset and final values. Empty cells may still hold older data. The diagnostic checks every active word at job end. These are buffer contents, independent of cache residency.</p>
+ <p><b>Replay batches</b> follows the final tile of a job. Gold marks the store and verification read. Teal marks the sum read. Select a line for its byte offset and calculated word range. The counter advances in batches, independent of hardware timing. Register names and instruction widths follow the audited Apple Clang 17 optimized executable. The separate diagnostic captures operand values and can use different registers or split paired loads.</p>
+ <p><b>Follow word</b> slows one sample into five steps. The store input, both loads, final readback and subtotals were captured. Choose one of the four marked words or click a stage. The arrows describe the direction of the instructions. Animation timing and intermediate arithmetic are reconstructed. Merge occurs after the workers join. Bits run from most to least significant.</p>
+ <p><b>L1 data events</b> shows process samples across the entire diagnostic run, including instrumentation. Entry CPU filters to the core sampled at job entry. L1D and L2 sizes describe that core’s class. A load could come from a pending store or the cache hierarchy. These counters cannot identify the source of an individual load. The separate Chip model uses hypothetical package placement.</p>
+ </div>
+ <p><b>Measured.</b> The kernel declares buffer names, virtual addresses, lengths and tile boundaries. Each event marks the start of a software operation. The bright rectangle identifies that tile. The thin trails show recent tiles.</p>
+ <p><b>Chip model only.</b> The four DRAM packages, stripe assignment, wire pulses and cache highlights are illustrative. Paths follow the latest tile and converge on an example CPU cluster. Cache hits, physical addresses, evictions and bus transactions are unknown.</p>
+ <p><b>Fit buffers</b> enlarges the registered matrices. Rows run down, columns run right. The model assigns successive 128-byte stripes to four hypothetical packages. <b>24 GiB</b> restores the full model scale with 1 MiB per square. Dark space is untracked, including other apps.</p>
+ <p>Select a buffer to zoom into its tile on the die. Each small cell in the zoom represents one element. The shading identifies the modeled stripe. Use the arrow buttons below the buffer details to move the 8 × 32 window. Hover a cell for its virtual address or saved buffer offset.</p><p>Hover a package to inspect a region. Select a buffer to isolate it. R means read, W means write. Half-open indices exclude the last index. An address is the first element of that tile.</p>
+ <p>Press Space to pause the view, ← or → to step and F to expand the diagram. The live view may skip ahead between screen refreshes. Paced mode adds deliberate waits inside the demo kernel.</p>
+ <p id="own">For your own CPU code, see the included C header, Python adapter and examples in the README. Only instrumented kernels appear here.</p>
+</dialog>
+<script src="hardware.js"></script>
+<script src="pages.js"></script>
+<script src="transformer.js"></script>
+<script src="lines.js"></script>
+<script src="sum.js"></script>
+<script src="hud.js"></script>
+</body></html>
